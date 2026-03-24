@@ -14,7 +14,7 @@ import { HolidayModule } from './holiday/holiday.module';
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => ({
-        uri: config.get<string>('MONGODB_URI'),
+        uri: config.get<string>('MongoDB_URI_TEST'),
         useNewUrlParser: true,
         useUnifiedTopology: true,
       }),
