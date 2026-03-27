@@ -6,14 +6,14 @@ import { Model, Types } from 'mongoose';
 import { Leave, LeaveDocument } from './schemas/leave.schema';
 import { Employee, EmployeeDocument } from '../employee/schemas/employee.schema';
 import { ApplyLeaveDto, UpdateLeaveDto, UpdateLeaveStatusDto } from './dto/apply-leave.dto';
-import  moment from 'moment';
+import moment from 'moment';
 
 @Injectable()
 export class LeaveService {
   constructor(
     @InjectModel(Leave.name) private readonly leaveModel: Model<LeaveDocument>,
     @InjectModel(Employee.name) private readonly employeeModel: Model<EmployeeDocument>,
-  ) {}
+  ) { }
 
   private calculateWorkingDays(from: Date, to: Date, dayType: string): number {
     if (dayType !== 'full-day') return 0.5;
@@ -49,23 +49,24 @@ export class LeaveService {
     }
 
     // Check overlapping
-    const overlap = await this.leaveModel.findOne({
-      employeeId,
-      status: { $in: ['pending', 'approved'] },
-      $or: [{ fromDate: { $lte: to }, toDate: { $gte: from } }],
-    });
+    // const overlap = await this.leaveModel.findOne({
+    //   employeeId,
+    //   status: { $in: ['pending', 'approved'] },
+    //   $or: [{ fromDate: { $lte: to }, toDate: { $gte: from } }],
+    // });
 
-    if (overlap) {
-      throw new BadRequestException('You have an overlapping leave request for this period');
-    }
-
+    // if (overlap) {
+    //   throw new BadRequestException('You have an overlapping leave request for this period');
+    // }
     const leave = new this.leaveModel({
       employeeId,
       employeeCode: (employee as any).company.employeeId,
       employeeName: `${(employee as any).personal.firstName} ${(employee as any).personal.lastName}`,
       ...dto,
       totalDays,
+      approverId: employee.company?.reportingManager
     });
+console.log(leave);
 
     return leave.save();
   }
@@ -77,11 +78,23 @@ export class LeaveService {
     const { page = 1, limit = 10, employeeId, status, leaveType, fromDate, toDate } = query;
     const filter: any = {};
 
-    if (employeeId) filter.employeeId = new Types.ObjectId(employeeId);
+    // if (employeeId) filter.employeeId = new Types.ObjectId(employeeId);
+
+
+
+    if (employeeId && Types.ObjectId.isValid(employeeId)) {
+      filter.employeeId = {
+        $in: [new Types.ObjectId(employeeId), employeeId],
+      };
+    }
+
+
+
     if (status) filter.status = status;
     if (leaveType) filter.leaveType = leaveType;
     if (fromDate) filter.fromDate = { $gte: new Date(fromDate) };
     if (toDate) filter.toDate = { $lte: new Date(toDate) };
+    console.log("filter", filter);
 
     const [data, total] = await Promise.all([
       this.leaveModel.find(filter).skip((page - 1) * limit).limit(limit).sort({ createdAt: -1 })
@@ -93,8 +106,44 @@ export class LeaveService {
   }
 
   async findMyLeaves(employeeId: string, query: any) {
+    console.log("employeeId", employeeId);
+    console.log("query", query);
+
     return this.findAll({ ...query, employeeId });
   }
+async getApprovalReq(approverId: string, query: any) {
+  const page = Number(query.page) || 1;
+  const limit = Number(query.limit) || 10;
+
+  const filter = {
+    approverId,
+  };
+
+  const [data, total] = await Promise.all([
+    this.leaveModel
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate(
+        'employeeId',
+        'personal.firstName personal.lastName company.employeeId company.department'
+      )
+      .lean(),
+
+    this.leaveModel.countDocuments(filter),
+  ]);
+
+  return {
+    data,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+}
 
   async findOne(id: string): Promise<LeaveDocument> {
     const leave = await this.leaveModel.findById(id)
@@ -165,9 +214,72 @@ export class LeaveService {
     return leave.save();
   }
 
+  // async getLeaveBalance(employeeId: string) {
+  //   const employee = await this.employeeModel.findById(employeeId).select('leaveBalance');
+  //   if (!employee) throw new NotFoundException('Employee not found');
+  //   return employee.leaveBalance;
+  // }
   async getLeaveBalance(employeeId: string) {
-    const employee = await this.employeeModel.findById(employeeId).select('leaveBalance');
-    if (!employee) throw new NotFoundException('Employee not found');
-    return employee.leaveBalance;
+    // ✅ Fetch employee
+    const employee = await this.employeeModel
+      .findById(employeeId)
+      .select('leaveBalance')
+      .lean();
+
+    if (!employee) {
+      throw new NotFoundException('Employee not found');
+    }
+
+    // ✅ Fetch approved leaves
+    const leaves = await this.leaveModel.find({
+      employeeId,
+      status: 'approved',
+    }).lean();
+
+    // ✅ Leave policy (can be DB‑driven later)
+    const TOTAL = {
+      annual: 24,
+      sick: 12,
+      casual: 8,
+      compensatory: 4,
+    };
+
+    // ✅ Calculate used leave by type
+    const getUsed = (type: keyof typeof TOTAL) =>
+      leaves
+        .filter(l => l.leaveType === type)
+        .reduce((sum, l) => sum + l.totalDays, 0);
+
+    // ✅ Compute response structure
+    const compute = (total: number, used: number) => ({
+      total,
+      used,
+      remaining: total - used,
+      usageRatio:
+        total > 0 ? Number((used / total).toFixed(2)) : 0,
+    });
+
+    // ✅ Final response
+    return {
+      leaveBalances: {
+        annual: compute(
+          TOTAL.annual,
+          getUsed('annual')
+        ),
+        sick: compute(
+          TOTAL.sick,
+          getUsed('sick')
+        ),
+        casual: compute(
+          TOTAL.casual,
+          getUsed('casual')
+        ),
+        compOff: compute(
+          TOTAL.compensatory,
+          getUsed('compensatory')
+        ),
+      },
+    };
   }
+
 }

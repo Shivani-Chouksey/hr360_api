@@ -47,6 +47,16 @@ import { Roles } from 'src/common/decorators/role.decorators';
       const result = await this.leaveService.findMyLeaves(req.user.id, query);
       return { statusCode: 200, message: 'My leaves fetched', ...result };
     }
+
+       @Get('approval-req')
+    @ApiOperation({ summary: 'Get All Approval req ' })
+    @ApiQuery({ name: 'status', required: false })
+    @ApiQuery({ name: 'leaveType', required: false })
+    async getApprovalReq(@Request() req, @Query() query: any) {
+      const result = await this.leaveService.getApprovalReq(req.user.id, query);
+      return { statusCode: 200, message: 'My Prroval Leave Req fetched', ...result };
+    }
+  
   
     @Get('balance')
     @ApiOperation({ summary: 'Get my leave balance' })

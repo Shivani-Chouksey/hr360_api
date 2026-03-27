@@ -37,7 +37,9 @@ export class Leave {
 
   @Prop({ type: ApproverInfo }) approverInfo: ApproverInfo;
   @Prop() cancellationReason: string;
+    @Prop({ type: Types.ObjectId, ref: 'Employee' }) approverId: Types.ObjectId;
 }
+
 
 export const LeaveSchema = SchemaFactory.createForClass(Leave);
 LeaveSchema.index({ employeeId: 1 });

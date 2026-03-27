@@ -30,7 +30,7 @@ class PersonalInfo {
   @Prop({ required: true }) nationality: string;
   @Prop() maritalStatus: string;
   @Prop() bloodGroup: string;
-  @Prop({ required: true, unique: true }) personalEmail: string;
+  @Prop({ required: true }) personalEmail: string;
   @Prop({ required: true }) phone: string;
   @Prop() alternatePhone: string;
   @Prop({ type: Address }) presentAddress: Address;
@@ -40,11 +40,15 @@ class PersonalInfo {
 
 @Schema({ _id: false })
 class CompanyInfo {
-  @Prop({ required: true, unique: true }) employeeId: string;
+  @Prop({ required: true }) employeeId: string;
   @Prop({ required: true, unique: true }) companyEmail: string;
   @Prop({ required: true }) department: string;
   @Prop({ required: true }) designation: string;
-  @Prop({ required: true }) reportingManager: string;
+  // @Prop({ required: true }) reportingManager: string;
+
+  @Prop({ type: Types.ObjectId, ref: 'Employee', required: false })
+  reportingManager?: Types.ObjectId;
+
   @Prop({ required: true }) location: string;
   @Prop({ required: true }) dateOfJoining: Date;
   @Prop({ enum: ['full-time', 'part-time', 'contract', 'intern'], default: 'full-time' }) employmentType: string;

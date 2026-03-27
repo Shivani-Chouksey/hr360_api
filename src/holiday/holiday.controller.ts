@@ -23,8 +23,8 @@ import { RolesGuard } from 'src/common/guards/roles.guards';
 import { Roles } from 'src/common/decorators/role.decorators';
 
 @ApiTags('Holiday')
-// @ApiBearerAuth()
-// @UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('holidays')
 export class HolidayController {
   constructor(private readonly holidayService: HolidayService) {}
